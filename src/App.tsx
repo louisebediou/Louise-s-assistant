@@ -28,6 +28,42 @@ import {
 } from "./data/louiseProfile";
 import { useAssistantSession } from "./hooks/useAssistantSession";
 
+const BOLD_LABELS = [
+  "Cours principaux :",
+  "Relevant courses:",
+  "Activités et associations :",
+  "Activities and societies:",
+  "Spécialités :",
+  "Specialties:",
+  "Compétences acquises :",
+  "Skills acquired:",
+  "Campagnes 360° :",
+  "360° campaigns:",
+  "Marketing piloté par la donnée :",
+  "Data-driven marketing:",
+  "E-commerce :",
+  "E-commerce operations:",
+  "Animation des réunions mensuelles",
+  "Led monthly alignment meetings",
+];
+
+function renderWithBoldLabels(text: string) {
+  const escaped = BOLD_LABELS.map((l) =>
+    l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  const regex = new RegExp(`(${escaped.join("|")})`, "g");
+  const parts = text.split(regex);
+  return parts.map((part, idx) =>
+    BOLD_LABELS.includes(part) ? (
+      <strong key={idx} className="font-semibold text-[#141517]">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>("fr");
   const [expFilter, setExpFilter] = useState<ExperienceCategory>("all");
@@ -395,7 +431,7 @@ export default function App() {
                           aria-hidden="true"
                           className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#8E5D6E]"
                         />
-                        <span>{line}</span>
+                        <span>{renderWithBoldLabels(line)}</span>
                       </li>
                     ))}
                   </ul>
@@ -453,7 +489,7 @@ export default function App() {
                       </div>
                       <div className="mt-2 space-y-1.5 text-sm leading-relaxed text-[#5B5955]">
                         {edu.details[lang].map((line, idx) => (
-                          <p key={idx}>{line}</p>
+                          <p key={idx}>{renderWithBoldLabels(line)}</p>
                         ))}
                       </div>
                     </div>
@@ -535,7 +571,7 @@ export default function App() {
                       )}
                       {eng.description && (
                         <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#5B5955]">
-                          {eng.description[lang]}
+                          {renderWithBoldLabels(eng.description[lang])}
                         </p>
                       )}
                     </div>
