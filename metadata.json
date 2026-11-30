@@ -1,0 +1,6 @@
+{
+  "name": "Louise Bediou — Bilingual Assistant",
+  "description": "Interactive bilingual (French & English) voice and chat assistant for Louise Bediou, Strategic Marketing & Communication specialist.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
