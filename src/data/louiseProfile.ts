@@ -90,12 +90,18 @@ export const KEY_METRICS = [
   {
     value: "60+",
     label: { fr: "Briefs graphistes pilotés", en: "Creative briefs managed" },
-    context: { fr: "Campagnes 360° & acquisition", en: "360° acquisition & retention" },
+    context: {
+      fr: "Campagnes 360° & acquisition à La Croix",
+      en: "360° acquisition & retention at La Croix",
+    },
   },
   {
     value: "374",
     label: { fr: "Projets documentés", en: "Foundation projects" },
-    context: { fr: "Fondation pour la Mémoire de la Shoah", en: "Shoah Memorial Foundation" },
+    context: {
+      fr: "Dans le rapport annuel de la Fondation pour la Mémoire de la Shoah",
+      en: "In the annual report of the Shoah Memorial Foundation",
+    },
   },
   {
     value: "4",
@@ -197,8 +203,8 @@ export const EXPERIENCES: ExperienceItem[] = [
     },
     location: { fr: "Paris", en: "Paris" },
     summary: {
-      fr: "Déploiement d'un nouveau CRM sur Ohme, communication institutionnelle et contribution au rapport d'activité annuel.",
-      en: "CRM deployment on Ohme, institutional communications, and contribution to the annual activity report.",
+      fr: "Déploiement d'un nouveau CRM, communication institutionnelle et contribution au rapport d'activité annuel.",
+      en: "CRM deployment, institutional communications, and contribution to the annual activity report.",
     },
     highlights: {
       fr: [
@@ -372,7 +378,7 @@ export const ENGAGEMENTS: EngagementItem[] = [
     roles: [
       {
         period: { fr: "2022 – 2024", en: "2022 – 2024" },
-        role: { fr: "Vice-présidente · BDE", en: "Vice President · BDE" },
+        role: { fr: "Vice-présidente", en: "Vice President" },
         description: {
           fr: "Organisation d'événements pour les étudiants de quatre écoles, supervision des membres et des budgets de l'association, et développement de partenariats pour dynamiser la vie étudiante.",
           en: "Organized events for students from four schools, oversaw association members and budgets, and developed partnerships to strengthen campus life.",
@@ -527,11 +533,11 @@ export const UI_COPY = {
     navExperience: "Expériences",
     navEducation: "Formation",
     navEngagements: "Engagements",
+    navSkills: "Outils, langues et compétences",
     navDossier: "Contact",
     navRecommendations: "Recommandations",
     navCta: "Parler en direct",
     navCtaActive: "En communication",
-    heroKicker: "Assistante bilingue Français & Anglais · Communication & Marketing Stratégique",
     heroTitle: "Découvrez le parcours de Louise Bediou",
     heroLead:
       "Étudiante en 5ème année à l'EFAP (parcours 100 % en anglais), Louise allie pilotage de campagnes 360°, stratégie de marque et expérience internationale entre Paris, New York, Milan et Elche.",
@@ -564,7 +570,7 @@ export const UI_COPY = {
     honorsHeading: "Distinctions & prix",
     engagementsSectionTitle: "Engagements et expériences extracurriculaires",
     engHeading: "Associations & leadership",
-    skillsHeading: "Outils, langues & compétences",
+    skillsHeading: "Outils, langues et compétences",
     dossierTitle: "Contact & Curriculum Vitae",
     dossierSubtitle:
       "Consultez le CV de Louise Bediou ou téléchargez le document PDF.",
@@ -583,11 +589,11 @@ export const UI_COPY = {
     navExperience: "Experience",
     navEducation: "Education",
     navEngagements: "Engagements",
+    navSkills: "Tools, Languages & Skills",
     navDossier: "Contact",
     navRecommendations: "Recommendations",
     navCta: "Talk Live",
     navCtaActive: "Live Call Active",
-    heroKicker: "Bilingual French & English Assistant · Strategic Marketing & Communication",
     heroTitle: "Discover Louise Bediou's journey",
     heroLead:
       "Final-year Master's student at EFAP Paris (100% English track), Louise combines 360° campaign execution, brand strategy, and international experience across Paris, New York, Milan, and Elche.",
@@ -620,7 +626,7 @@ export const UI_COPY = {
     honorsHeading: "Honors & Awards",
     engagementsSectionTitle: "Engagements & Extracurricular Experience",
     engHeading: "Associations & Leadership",
-    skillsHeading: "Tools, Languages & Competencies",
+    skillsHeading: "Tools, Languages & Skills",
     dossierTitle: "Contact & CV",
     dossierSubtitle:
       "Review Louise Bediou's resume inline or download the PDF copy.",

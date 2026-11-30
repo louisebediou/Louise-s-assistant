@@ -192,6 +192,9 @@ export function useAssistantSession(lang: Lang) {
     if (wsRef.current) {
       const ws = wsRef.current;
       wsRef.current = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
       if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
         ws.close();
       }
@@ -401,7 +404,14 @@ export function useAssistantSession(lang: Lang) {
         cleanupAudioAndSocket();
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        if (voiceStateRef.current === "connecting" && event.code !== 1000) {
+          setError(
+            langRef.current === "fr"
+              ? "Impossible de joindre le service vocal en temps réel."
+              : "Unable to connect to the live voice service.",
+          );
+        }
         if (voiceStateRef.current !== "idle") {
           cleanupAudioAndSocket();
         }

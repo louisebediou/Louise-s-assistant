@@ -19,19 +19,42 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_VOICES = new Set(["Zephyr", "Kore", "Puck", "Charon", "Fenrir"]);
 
-function createAiClient(): GoogleGenAI {
+function createAiClient(apiVersion?: string): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured in environment secrets.");
   }
   return new GoogleGenAI({
     apiKey,
+    ...(apiVersion ? { apiVersion } : {}),
     httpOptions: {
       headers: {
         "User-Agent": "aistudio-build",
       },
     },
   });
+}
+
+async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        msg.includes("503") ||
+        msg.includes("UNAVAILABLE") ||
+        msg.includes("429") ||
+        msg.includes("RESOURCE_EXHAUSTED");
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 600 * Math.pow(2, attempt - 1)));
+    }
+  }
+  throw lastErr;
 }
 
 function buildLouiseSystemInstruction(preferredLang: string, mode: "voice" | "text"): string {
@@ -82,7 +105,7 @@ Here is Louise Bediou's complete, verified profile from her official CV:
 - Leadership & Extracurricular Engagements (Associations):
   - Ambassador, Chance Collective (international initiative supported by Google.org, 2026): Selected to grow a leadership program opening doors for young graduates and professionals in EMEA (community growth, recruitment, partnerships).
   - Member, Association Escal (Espace d'Échanges et d'Actions Solidaires, 2025): Solidarity trip in Morocco, socio-educational activities, and intercultural teamwork for local development.
-  - Vice President - BDE, Student office of the EDH group of schools (2022–2024): Organized events for students from four schools, oversaw association members and budgets, and developed partnerships to strengthen campus life.
+  - Vice President, Student office of the EDH group of schools (2022–2024): Organized events for students from four schools, oversaw association members and budgets, and developed partnerships to strengthen campus life.
   - Head of partnership department, ASAP (BDE) (Dec 2023 – Apr 2024): Led the partnership team. Negotiated partnerships with companies, from first meetings to signed agreements, to offer students discounts and raise funds for the student association.
   - Secretary, ASAP (BDE) (Apr 2023 – Jan 2024): Wrote the meeting reports and official minutes that kept the student office aligned. Served as the direct link between the student team and school management.
   - Events Coordinator, ASAP (BDE) (2022 – Jan 2024): Planned and ran student events (masterclasses, internship speed dating, afterworks, boat parties…) while managing funds.
@@ -126,14 +149,16 @@ async function startServer() {
         parts: [{ text: String(m.text ?? "") }],
       }));
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents,
-        config: {
-          systemInstruction: buildLouiseSystemInstruction(lang, "text"),
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
+      const response = await withRetry(() =>
+        ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents,
+          config: {
+            systemInstruction: buildLouiseSystemInstruction(lang, "text"),
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+      );
 
       return res.json({ reply: response.text ?? "" });
     } catch (err: unknown) {
@@ -178,75 +203,7 @@ async function startServer() {
     let session: Awaited<ReturnType<GoogleGenAI["live"]["connect"]>> | null =
       null;
     let closedByClient = false;
-
-    try {
-      const ai = createAiClient();
-      session = await ai.live.connect({
-        model: "gemini-3.8-live",
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName },
-            },
-          },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          systemInstruction: buildLouiseSystemInstruction(lang, "voice"),
-        },
-        callbacks: {
-          onopen: () => {
-            sendJson({ type: "ready", voice: voiceName });
-          },
-          onmessage: (message: LiveServerMessage) => {
-            const content = message.serverContent;
-            if (content?.inputTranscription?.text) {
-              sendJson({
-                type: "input_transcript",
-                text: content.inputTranscription.text,
-              });
-            }
-            if (content?.outputTranscription?.text) {
-              sendJson({
-                type: "output_transcript",
-                text: content.outputTranscription.text,
-              });
-            }
-            for (const part of content?.modelTurn?.parts ?? []) {
-              if (part.inlineData?.data) {
-                sendJson({ type: "audio", data: part.inlineData.data });
-              }
-            }
-            if (content?.interrupted) {
-              sendJson({ type: "interrupted" });
-            }
-            if (content?.turnComplete) {
-              sendJson({ type: "turn_complete" });
-            }
-          },
-          onerror: (event: unknown) => {
-            const msg =
-              event instanceof Error
-                ? event.message
-                : "Live API session error.";
-            sendJson({ type: "error", message: msg });
-          },
-          onclose: () => {
-            if (!closedByClient) {
-              sendJson({ type: "closed" });
-            }
-          },
-        },
-      });
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Unable to start Live API voice session.";
-      sendJson({ type: "error", message });
-      clientWs.close();
-      return;
-    }
+    let setupCompleted = false;
 
     clientWs.on("message", (raw) => {
       if (!session) return;
@@ -277,6 +234,104 @@ async function startServer() {
       }
       session = null;
     });
+
+    clientWs.on("error", () => {
+      closedByClient = true;
+      try {
+        session?.close();
+      } catch {
+        // Session already closed
+      }
+      session = null;
+    });
+
+    try {
+      // Gemini Live API (BidiGenerateContent) requires v1beta
+      const ai = createAiClient("v1beta");
+      session = await ai.live.connect({
+        model: "gemini-3.8-live",
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: buildLouiseSystemInstruction(lang, "voice"),
+        },
+        callbacks: {
+          onmessage: (message: LiveServerMessage) => {
+            const content = message.serverContent;
+            if (content?.inputTranscription?.text) {
+              sendJson({
+                type: "input_transcript",
+                text: content.inputTranscription.text,
+              });
+            }
+            if (content?.outputTranscription?.text) {
+              sendJson({
+                type: "output_transcript",
+                text: content.outputTranscription.text,
+              });
+            }
+            for (const part of content?.modelTurn?.parts ?? []) {
+              if (part.inlineData?.data) {
+                sendJson({ type: "audio", data: part.inlineData.data });
+              }
+            }
+            if (content?.interrupted) {
+              sendJson({ type: "interrupted" });
+            }
+            if (content?.turnComplete) {
+              sendJson({ type: "turn_complete" });
+            }
+          },
+          onerror: (event: unknown) => {
+            if (!setupCompleted || closedByClient) return;
+            const msg =
+              event instanceof Error
+                ? event.message
+                : typeof event === "object" &&
+                    event !== null &&
+                    "message" in event &&
+                    typeof (event as { message?: unknown }).message === "string"
+                  ? (event as { message: string }).message
+                  : "Live API session error.";
+            sendJson({ type: "error", message: msg });
+          },
+          onclose: () => {
+            if (setupCompleted && !closedByClient) {
+              sendJson({ type: "closed" });
+            }
+          },
+        },
+      });
+
+      setupCompleted = true;
+
+      if (closedByClient || clientWs.readyState !== WebSocket.OPEN) {
+        try {
+          session.close();
+        } catch {
+          // Ignore
+        }
+        session = null;
+        return;
+      }
+
+      sendJson({ type: "ready", voice: voiceName });
+    } catch (err: unknown) {
+      if (closedByClient) return;
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to start Live API voice session.";
+      console.error("Live API connection error:", message);
+      sendJson({ type: "error", message });
+      clientWs.close();
+    }
   });
 
   if (process.env.NODE_ENV === "production") {

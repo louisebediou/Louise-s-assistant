@@ -66,7 +66,7 @@ export default function App() {
     <div className="min-h-screen bg-[#FAF9F6] text-[#141517]">
       {/* Top Bar: Strict 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-[#E5E2DC] bg-[#FAF9F6]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-6 py-4">
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-6 py-4">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
             href="#assistant"
@@ -75,10 +75,10 @@ export default function App() {
             Louise Bediou
           </a>
 
-          {/* Zone 2: 5 Single-line Navigation Links */}
+          {/* Zone 2: Desktop Single-line Navigation Links */}
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5B5955]"
+            className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs xl:text-sm font-medium text-[#5B5955]"
           >
             <a
               href="#experience"
@@ -97,6 +97,12 @@ export default function App() {
               className="transition-colors hover:text-[#141517] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               {copy.navEngagements}
+            </a>
+            <a
+              href="#skills"
+              className="transition-colors hover:text-[#141517] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              {copy.navSkills}
             </a>
             <a
               href="#recommendations"
@@ -135,6 +141,49 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Mobile / Tablet Navigation Strip */}
+        <nav
+          aria-label="Mobile sections"
+          className="flex lg:hidden items-center gap-5 overflow-x-auto border-t border-[#E5E2DC] px-6 py-2.5 text-xs font-medium text-[#5B5955]"
+        >
+          <a
+            href="#experience"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navExperience}
+          </a>
+          <a
+            href="#education"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navEducation}
+          </a>
+          <a
+            href="#engagements"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navEngagements}
+          </a>
+          <a
+            href="#skills"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navSkills}
+          </a>
+          <a
+            href="#recommendations"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navRecommendations}
+          </a>
+          <a
+            href="#contact"
+            className="transition-colors hover:text-[#141517] whitespace-nowrap shrink-0"
+          >
+            {copy.navDossier}
+          </a>
+        </nav>
       </header>
 
       <main>
@@ -147,11 +196,8 @@ export default function App() {
             {/* Left Column */}
             <div className="flex flex-col justify-between lg:col-span-6">
               <div>
-                {/* Language Segmented Control + Kicker */}
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <p className="text-xs font-medium text-[#5B5955]">
-                    {copy.heroKicker}
-                  </p>
+                {/* Language Segmented Control */}
+                <div className="flex items-center justify-start">
                   <div
                     role="group"
                     aria-label="Language"
@@ -475,23 +521,19 @@ export default function App() {
               {copy.engagementsSectionTitle}
             </h2>
 
-            <div className="mt-10 grid grid-cols-1 gap-12 lg:grid-cols-12">
-              <div className="lg:col-span-7">
-                <h3 className="border-b border-[#E5E2DC] pb-3 text-sm font-semibold text-[#141517]">
-                  {copy.engHeading}
-                </h3>
-                <div className="divide-y divide-[#E5E2DC]">
-                  {ENGAGEMENTS.map((eng) => (
-                    <div key={eng.id} className="py-5">
+            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
+              <div className="lg:col-span-6">
+                <div className="divide-y divide-[#E5E2DC] rounded-2xl border border-[#E5E2DC] bg-white px-6">
+                  {ENGAGEMENTS.filter((eng) => Boolean(eng.roles)).map((eng) => (
+                    <div key={eng.id} className="py-6">
                       <div className="text-xs font-mono font-medium text-[#8E5D6E] tabular-nums">
                         {eng.period[lang]}
                       </div>
-                      <h4 className="mt-1 font-serif text-lg sm:text-xl font-medium tracking-tight text-[#141517]">
+                      <h3 className="mt-1 font-serif text-xl font-medium tracking-tight text-[#141517]">
                         {eng.organization[lang]}
-                      </h4>
-
-                      {eng.roles ? (
-                        <div className="mt-3 space-y-4 pl-2">
+                      </h3>
+                      {eng.roles && (
+                        <div className="mt-4 space-y-4 pl-2">
                           {eng.roles.map((sub, idx) => (
                             <div
                               key={`${eng.id}-${idx}`}
@@ -518,55 +560,74 @@ export default function App() {
                             </div>
                           ))}
                         </div>
-                      ) : (
-                        <>
-                          {eng.role && (
-                            <div className="mt-0.5 text-sm font-semibold text-[#8E5D6E]">
-                              {eng.role[lang]}
-                            </div>
-                          )}
-                          {eng.description && (
-                            <p className="mt-1.5 text-sm leading-relaxed text-[#5B5955]">
-                              {eng.description[lang]}
-                            </p>
-                          )}
-                        </>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="lg:col-span-5">
-                <h3 className="border-b border-[#E5E2DC] pb-3 text-sm font-semibold text-[#141517]">
-                  {copy.skillsHeading}
-                </h3>
-                <dl className="divide-y divide-[#E5E2DC]">
-                  {SKILLS_GROUPS.map((group) => (
-                    <div
-                      key={group.title.en}
-                      className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-3 sm:gap-4"
-                    >
-                      <dt className="text-xs font-semibold text-[#141517]">
-                        {group.title[lang]}
-                      </dt>
-                      <dd className="text-sm text-[#46443F] sm:col-span-2">
-                        {typeof group.items === "string"
-                          ? group.items
-                          : group.items[lang]}
-                      </dd>
+              <div className="lg:col-span-6">
+                <div className="divide-y divide-[#E5E2DC] rounded-2xl border border-[#E5E2DC] bg-white px-6">
+                  {ENGAGEMENTS.filter((eng) => !eng.roles).map((eng) => (
+                    <div key={eng.id} className="py-5">
+                      <div className="text-xs font-mono font-medium text-[#8E5D6E] tabular-nums">
+                        {eng.period[lang]}
+                      </div>
+                      <h3 className="mt-1 font-serif text-lg sm:text-xl font-medium tracking-tight text-[#141517]">
+                        {eng.organization[lang]}
+                      </h3>
+                      {eng.role && (
+                        <div className="mt-0.5 text-sm font-semibold text-[#8E5D6E]">
+                          {eng.role[lang]}
+                        </div>
+                      )}
+                      {eng.description && (
+                        <p className="mt-1.5 text-sm leading-relaxed text-[#5B5955]">
+                          {eng.description[lang]}
+                        </p>
+                      )}
                     </div>
                   ))}
-                </dl>
+                </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Outils, langues et compétences */}
+        <section
+          id="skills"
+          className="border-t border-[#E5E2DC] bg-white py-16 lg:py-20"
+        >
+          <div className="mx-auto max-w-[1200px] px-6">
+            <h2 className="font-serif text-3xl font-medium tracking-tight text-[#141517] text-balance">
+              {copy.skillsHeading}
+            </h2>
+
+            <dl className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {SKILLS_GROUPS.map((group) => (
+                <div
+                  key={group.title.en}
+                  className="rounded-2xl border border-[#E5E2DC] bg-[#FAF9F6] p-6"
+                >
+                  <dt className="text-sm font-semibold text-[#8E5D6E]">
+                    {group.title[lang]}
+                  </dt>
+                  <dd className="mt-2 text-sm leading-relaxed text-[#141517]">
+                    {typeof group.items === "string"
+                      ? group.items
+                      : group.items[lang]}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
         {/* Recommendations */}
         <section
           id="recommendations"
-          className="border-t border-[#E5E2DC] bg-white py-16 lg:py-20"
+          className="border-t border-[#E5E2DC] bg-[#FAF9F6] py-16 lg:py-20"
         >
           <div className="mx-auto max-w-[1200px] px-6">
             <div className="border-b border-[#E5E2DC] pb-6">
@@ -582,7 +643,7 @@ export default function App() {
               {RECOMMENDATIONS.map((rec) => (
                 <article
                   key={rec.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#E5E2DC] bg-[#FAF9F6] p-6"
+                  className="flex flex-col justify-between rounded-2xl border border-[#E5E2DC] bg-white p-6"
                 >
                   <blockquote className="text-sm leading-relaxed text-[#2C2B28]">
                     “{rec.quote[lang]}”
@@ -605,10 +666,10 @@ export default function App() {
           </div>
         </section>
 
-        {/* Contact & Official CV Dossier */}
+        {/* Contact & CV Dossier */}
         <section
           id="contact"
-          className="border-t border-[#E5E2DC] bg-[#FAF9F6] py-16 lg:py-20"
+          className="border-t border-[#E5E2DC] bg-white py-16 lg:py-20"
         >
           <div className="mx-auto max-w-[1200px] px-6">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
@@ -634,7 +695,7 @@ export default function App() {
                       href={LOUISE_CONTACT.cvUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg border border-[#E5E2DC] bg-white px-4 py-2.5 text-xs font-medium text-[#141517] transition-colors duration-150 hover:bg-[#F2F0EC] whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#E5E2DC] bg-[#FAF9F6] px-4 py-2.5 text-xs font-medium text-[#141517] transition-colors duration-150 hover:bg-[#F2F0EC] whitespace-nowrap shrink-0"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       {copy.openPdf}
@@ -685,7 +746,7 @@ export default function App() {
               </div>
 
               <div className="lg:col-span-7">
-                <div className="overflow-hidden rounded-2xl border border-[#E5E2DC] bg-white">
+                <div className="overflow-hidden rounded-2xl border border-[#E5E2DC] bg-[#FAF9F6]">
                   <iframe
                     src={`${LOUISE_CONTACT.cvUrl}#view=FitH`}
                     title="CV Louise Bediou"
@@ -699,7 +760,7 @@ export default function App() {
       </main>
 
       {/* Quiet Editorial Footer */}
-      <footer className="border-t border-[#E5E2DC] bg-white py-8">
+      <footer className="border-t border-[#E5E2DC] bg-[#FAF9F6] py-8">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 text-xs text-[#5B5955]">
           <span>© 2026 Louise Bediou · EFAP Paris</span>
           <div className="flex items-center gap-4">
