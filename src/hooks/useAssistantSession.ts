@@ -463,11 +463,11 @@ export function useAssistantSession(lang: Lang) {
   const handleServerPayload = useCallback(
     (
       msg: LiveServerPayload,
-      transport: "ws" | "sse",
+      transport: "ws" | "http",
       wsInstance?: WebSocket,
     ) => {
       if (msg.type === "ready") {
-        if (transport === "sse" && msg.sessionId) {
+        if (transport === "http" && msg.sessionId) {
           sseSessionIdRef.current = msg.sessionId;
         }
         setVoiceState("live");
@@ -476,11 +476,11 @@ export function useAssistantSession(lang: Lang) {
             wsInstance.send(
               JSON.stringify({ type: "audio", data: float32ToBase64Pcm16(pcm16k) }),
             );
-          } else if (transport === "sse" && sseSessionIdRef.current) {
+          } else if (transport === "http" && sseSessionIdRef.current) {
             sseBufferRef.current.push(pcm16k);
             sseSampleCountRef.current += pcm16k.length;
-            // Send ~200ms batches (3200 samples @ 16kHz) over HTTP POST
-            if (sseSampleCountRef.current >= 3200) {
+            // Send ~250ms batches (4000 samples @ 16kHz) over HTTP POST
+            if (sseSampleCountRef.current >= 4000) {
               void flushSseAudioBuffer();
             }
           }
@@ -519,65 +519,74 @@ export function useAssistantSession(lang: Lang) {
     ],
   );
 
-  const startSseLiveFallback = useCallback(
+  const startHttpLiveFallback = useCallback(
     async (voice: string, currentLang: Lang) => {
       if (cancelledRef.current) return;
       const controller = new AbortController();
       sseAbortRef.current = controller;
 
       try {
-        const res = await fetch(
-          `/api/live/stream?voice=${encodeURIComponent(voice)}&lang=${currentLang}`,
-          {
-            method: "GET",
-            credentials: "same-origin",
-            headers: { Accept: "text/event-stream" },
-            signal: controller.signal,
-          },
-        );
+        const startRes = await fetch("/api/live/start", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voice, lang: currentLang }),
+          signal: controller.signal,
+        });
 
-        if (!res.ok || !res.body) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (!cancelledRef.current) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const events = buffer.split("\n\n");
-          buffer = events.pop() ?? "";
-
-          for (const rawEvent of events) {
-            for (const line of rawEvent.split("\n")) {
-              if (!line.startsWith("data:")) continue;
-              const jsonText = line.slice(5).trim();
-              if (!jsonText) continue;
-              try {
-                const payload = JSON.parse(jsonText) as LiveServerPayload;
-                handleServerPayload(payload, "sse");
-              } catch {
-                // Ignore malformed SSE event
-              }
-            }
-          }
-        }
-
-        if (!cancelledRef.current && voiceStateRef.current !== "idle") {
-          setError(
+        const contentType = startRes.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/json")) {
+          throw new Error(
             langRef.current === "fr"
-              ? "Impossible de joindre le service vocal en temps réel."
-              : "Unable to connect to the live voice service.",
+              ? "Session expirée ou bloquée par les cookies du navigateur. Rechargez la page ou ouvrez le lien directement dans votre navigateur."
+              : "Preview session expired or blocked by browser cookies. Reload the page or open the link directly in your browser.",
           );
-          cleanupAudioAndSocket();
+        }
+
+        const startData = (await startRes.json()) as {
+          sessionId?: string;
+          error?: string;
+        };
+        if (!startRes.ok || !startData.sessionId) {
+          throw new Error(
+            startData.error ||
+              (langRef.current === "fr"
+                ? `Impossible de démarrer la session vocale (erreur ${startRes.status}).`
+                : `Unable to start voice session (HTTP ${startRes.status}).`),
+          );
+        }
+
+        const sessionId = startData.sessionId;
+        handleServerPayload({ type: "ready", sessionId }, "http");
+
+        while (!cancelledRef.current && sseSessionIdRef.current === sessionId) {
+          const pollRes = await fetch(
+            `/api/live/poll?sessionId=${encodeURIComponent(sessionId)}`,
+            {
+              method: "GET",
+              credentials: "same-origin",
+              signal: controller.signal,
+            },
+          );
+          if (!pollRes.ok) {
+            throw new Error(
+              langRef.current === "fr"
+                ? `La session vocale s'est interrompue (erreur ${pollRes.status}).`
+                : `Voice session disconnected (HTTP ${pollRes.status}).`,
+            );
+          }
+          const pollData = (await pollRes.json()) as {
+            events?: LiveServerPayload[];
+          };
+          for (const evt of pollData.events ?? []) {
+            if (cancelledRef.current) break;
+            handleServerPayload(evt, "http");
+          }
         }
       } catch (err: unknown) {
         if (cancelledRef.current || controller.signal.aborted) return;
         const msg =
-          err instanceof Error && err.message && !err.message.startsWith("HTTP ")
+          err instanceof Error && err.message
             ? err.message
             : langRef.current === "fr"
               ? "Impossible de joindre le service vocal en temps réel."
@@ -672,7 +681,7 @@ export function useAssistantSession(lang: Lang) {
         try {
           ws.close();
         } catch {}
-        void startSseLiveFallback(voice, currentLang);
+        void startHttpLiveFallback(voice, currentLang);
       };
 
       const connectTimeout = window.setTimeout(() => {
@@ -704,8 +713,8 @@ export function useAssistantSession(lang: Lang) {
         }
         setError(
           langRef.current === "fr"
-            ? "Impossible de joindre le service vocal en temps réel."
-            : "Unable to connect to the live voice service.",
+            ? "La connexion vocale WebSocket a été interrompue."
+            : "The live WebSocket connection was interrupted.",
         );
         cleanupAudioAndSocket();
       };
@@ -728,7 +737,7 @@ export function useAssistantSession(lang: Lang) {
     cleanupAudioAndSocket,
     handleServerPayload,
     selectedVoice,
-    startSseLiveFallback,
+    startHttpLiveFallback,
   ]);
 
   const stopVoiceCall = useCallback(() => {

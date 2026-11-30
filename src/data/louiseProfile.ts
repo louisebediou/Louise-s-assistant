@@ -351,8 +351,8 @@ export const ENGAGEMENTS: EngagementItem[] = [
       en: "Chance Collective · Google.org",
     },
     description: {
-      fr: "Sélectionnée pour développer un programme de leadership qui ouvre des portes aux jeunes diplômés et aux professionnels en EMEA : croissance de la communauté, recrutements et partenariats.",
-      en: "Selected to grow an international leadership program supported by Google.org opening doors for young graduates and professionals across EMEA: community growth, recruitment, and partnerships.",
+      fr: "Initiative mondiale en faveur de l'égalité des chances.\nSélectionnée comme étudiante ambassadrice du projet NewFutures, soutenu par Google.org. À la tête d'une mission visant à combler le fossé des opportunités en créant un réseau professionnel de haut niveau et en facilitant les initiatives de reconversion professionnelle pour mes pairs dans toute la région EMEA (24 pays).\n\nCompétences acquises : sensibilisation communautaire, réseautage stratégique, leadership, développement de partenariats.",
+      en: "Global initiative for equal opportunities.\nSelected as a Student Ambassador for the NewFutures project, supported by Google.org. Leading a mission to bridge the opportunity gap by building a high-level professional network and facilitating career-transition initiatives for peers across the EMEA region (24 countries).\n\nSkills acquired: community outreach, strategic networking, leadership, partnership development.",
     },
   },
   {

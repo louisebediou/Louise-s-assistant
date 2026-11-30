@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, PhoneOff, Send, Volume2, AlertCircle, X } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Send, AlertCircle, X } from "lucide-react";
 import {
   UI_COPY,
-  VOICE_OPTIONS,
   type Lang,
 } from "../data/louiseProfile";
 import type {
@@ -15,8 +14,6 @@ interface AssistantStudioProps {
   lang: Lang;
   voiceState: VoiceConnectionState;
   isMuted: boolean;
-  selectedVoice: string;
-  onSelectVoice: (voice: string) => void;
   messages: ConversationMessage[];
   isTyping: boolean;
   error: string | null;
@@ -33,8 +30,6 @@ export function AssistantStudio({
   lang,
   voiceState,
   isMuted,
-  selectedVoice,
-  onSelectVoice,
   messages,
   isTyping,
   error,
@@ -85,47 +80,20 @@ export function AssistantStudio({
             ) : (
               <span>{copy.statusStandby}</span>
             )}
-            <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px] text-[#5B5955]">
-              {selectedVoice}
-            </span>
           </div>
         </div>
 
         {/* Voice Controls */}
         <div className="flex items-center gap-2 shrink-0">
           {voiceState === "idle" ? (
-            <div className="flex items-center gap-2">
-              <label htmlFor="voice-select" className="sr-only">
-                {copy.voiceLabel}
-              </label>
-              <div className="relative flex items-center">
-                <Volume2
-                  className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#5B5955]"
-                  aria-hidden="true"
-                />
-                <select
-                  id="voice-select"
-                  value={selectedVoice}
-                  onChange={(e) => onSelectVoice(e.target.value)}
-                  className="h-9 rounded-lg border border-[#E5E2DC] bg-[#FAF9F6] pl-8 pr-3 text-xs font-medium text-[#141517] transition-colors hover:border-[#C8C3B8] focus:border-[#8E5D6E] focus:outline-none"
-                >
-                  {VOICE_OPTIONS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label} · {v.note[lang]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={onStartVoice}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#8E5D6E] px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#744757] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8E5D6E] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                {copy.startVoice}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onStartVoice}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#8E5D6E] px-3.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#744757] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8E5D6E] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              {copy.startVoice}
+            </button>
           ) : (
             <div className="flex items-center gap-2">
               <button

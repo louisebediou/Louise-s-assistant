@@ -35,8 +35,6 @@ export default function App() {
   const {
     voiceState,
     isMuted,
-    selectedVoice,
-    setSelectedVoice,
     messages,
     isTyping,
     error,
@@ -280,8 +278,6 @@ export default function App() {
                 lang={lang}
                 voiceState={voiceState}
                 isMuted={isMuted}
-                selectedVoice={selectedVoice}
-                onSelectVoice={setSelectedVoice}
                 messages={messages}
                 isTyping={isTyping}
                 error={error}
@@ -524,6 +520,31 @@ export default function App() {
             <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
               <div className="lg:col-span-6">
                 <div className="divide-y divide-[#E5E2DC] rounded-2xl border border-[#E5E2DC] bg-white px-6">
+                  {ENGAGEMENTS.filter((eng) => !eng.roles).map((eng) => (
+                    <div key={eng.id} className="py-5">
+                      <div className="text-xs font-mono font-medium text-[#8E5D6E] tabular-nums">
+                        {eng.period[lang]}
+                      </div>
+                      <h3 className="mt-1 font-serif text-lg sm:text-xl font-medium tracking-tight text-[#141517]">
+                        {eng.organization[lang]}
+                      </h3>
+                      {eng.role && (
+                        <div className="mt-0.5 text-sm font-semibold text-[#8E5D6E]">
+                          {eng.role[lang]}
+                        </div>
+                      )}
+                      {eng.description && (
+                        <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#5B5955]">
+                          {eng.description[lang]}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <div className="divide-y divide-[#E5E2DC] rounded-2xl border border-[#E5E2DC] bg-white px-6">
                   {ENGAGEMENTS.filter((eng) => Boolean(eng.roles)).map((eng) => (
                     <div key={eng.id} className="py-6">
                       <div className="text-xs font-mono font-medium text-[#8E5D6E] tabular-nums">
@@ -560,31 +581,6 @@ export default function App() {
                             </div>
                           ))}
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="lg:col-span-6">
-                <div className="divide-y divide-[#E5E2DC] rounded-2xl border border-[#E5E2DC] bg-white px-6">
-                  {ENGAGEMENTS.filter((eng) => !eng.roles).map((eng) => (
-                    <div key={eng.id} className="py-5">
-                      <div className="text-xs font-mono font-medium text-[#8E5D6E] tabular-nums">
-                        {eng.period[lang]}
-                      </div>
-                      <h3 className="mt-1 font-serif text-lg sm:text-xl font-medium tracking-tight text-[#141517]">
-                        {eng.organization[lang]}
-                      </h3>
-                      {eng.role && (
-                        <div className="mt-0.5 text-sm font-semibold text-[#8E5D6E]">
-                          {eng.role[lang]}
-                        </div>
-                      )}
-                      {eng.description && (
-                        <p className="mt-1.5 text-sm leading-relaxed text-[#5B5955]">
-                          {eng.description[lang]}
-                        </p>
                       )}
                     </div>
                   ))}

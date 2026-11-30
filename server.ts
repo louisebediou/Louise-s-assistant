@@ -104,7 +104,7 @@ Here is Louise Bediou's complete, verified profile from her official CV:
      - Handled internal and external communications around Holocaust history and remembrance.
      - Contributed to drafting the annual activity report presenting the 374 projects supported by the foundation.
 - Leadership & Extracurricular Engagements (Associations):
-  - Ambassador, Chance Collective (international initiative supported by Google.org, 2026): Selected to grow a leadership program opening doors for young graduates and professionals in EMEA (community growth, recruitment, partnerships).
+  - Ambassador, Chance Collective (international initiative supported by Google.org, 2026): Global initiative for equal opportunities. Selected as a Student Ambassador for the NewFutures project (supported by Google.org), leading a mission to bridge the opportunity gap by building a high-level professional network and facilitating career-transition initiatives for peers across EMEA (24 countries). Skills: community outreach, strategic networking, leadership, partnership development.
   - Member, Association Escal (Espace d'Échanges et d'Actions Solidaires, 2025): Solidarity trip in Morocco, socio-educational activities, and intercultural teamwork for local development.
   - Vice President, Student office of the EDH group of schools (2022–2024): Organized events for students from four schools, oversaw association members and budgets, and developed partnerships to strengthen campus life.
   - Head of partnership department, ASAP (BDE) (Dec 2023 – Apr 2024): Led the partnership team. Negotiated partnerships with companies, from first meetings to signed agreements, to offer students discounts and raise funds for the student association.
@@ -172,10 +172,15 @@ async function startServer() {
   });
 
   type LiveSession = Awaited<ReturnType<GoogleGenAI["live"]["connect"]>>;
-  const httpLiveSessions = new Map<
-    string,
-    { session: LiveSession; cleanup: () => void; lastActivity: number }
-  >();
+  interface HttpLiveEntry {
+    session: LiveSession | null;
+    events: Array<Record<string, unknown>>;
+    waiter: (() => void) | null;
+    cleanup: () => void;
+    lastActivity: number;
+    closed: boolean;
+  }
+  const httpLiveSessions = new Map<string, HttpLiveEntry>();
 
   const staleCleanupInterval = setInterval(() => {
     const cutoff = Date.now() - 15 * 60 * 1000;
@@ -188,56 +193,57 @@ async function startServer() {
   }, 60 * 1000);
   staleCleanupInterval.unref?.();
 
-  app.get("/api/live/stream", async (req, res) => {
+  app.post("/api/live/start", async (req, res) => {
     const requestedVoice =
-      typeof req.query.voice === "string" ? req.query.voice : "Zephyr";
+      typeof req.body?.voice === "string" ? req.body.voice : "Zephyr";
     const voiceName = ALLOWED_VOICES.has(requestedVoice)
       ? requestedVoice
       : "Zephyr";
-    const lang = req.query.lang === "en" ? "en" : "fr";
-
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders?.();
+    const lang = req.body?.lang === "en" ? "en" : "fr";
 
     const sessionId = crypto.randomUUID();
-    let session: LiveSession | null = null;
-    let closedByClient = false;
+    const entry: HttpLiveEntry = {
+      session: null,
+      events: [],
+      waiter: null,
+      lastActivity: Date.now(),
+      closed: false,
+      cleanup: () => {
+        if (entry.closed) return;
+        entry.closed = true;
+        httpLiveSessions.delete(sessionId);
+        try {
+          entry.session?.close();
+        } catch {
+          // Already closed
+        }
+        entry.session = null;
+        if (entry.waiter) {
+          const w = entry.waiter;
+          entry.waiter = null;
+          w();
+        }
+      },
+    };
+
+    const pushEvent = (payload: Record<string, unknown>) => {
+      if (entry.closed) return;
+      entry.events.push(payload);
+      if (entry.events.length > 500) {
+        entry.events.shift();
+      }
+      if (entry.waiter) {
+        const w = entry.waiter;
+        entry.waiter = null;
+        w();
+      }
+    };
+
     let setupCompleted = false;
-
-    const sendSse = (payload: Record<string, unknown>) => {
-      if (closedByClient || res.writableEnded) return;
-      res.write(`data: ${JSON.stringify(payload)}\n\n`);
-    };
-
-    const keepalive = setInterval(() => {
-      if (!closedByClient && !res.writableEnded) {
-        res.write(": keepalive\n\n");
-      }
-    }, 15000);
-
-    const cleanup = () => {
-      closedByClient = true;
-      clearInterval(keepalive);
-      httpLiveSessions.delete(sessionId);
-      try {
-        session?.close();
-      } catch {
-        // Already closed
-      }
-      session = null;
-      if (!res.writableEnded) {
-        res.end();
-      }
-    };
-
-    req.on("close", cleanup);
 
     try {
       const ai = createAiClient("v1beta");
-      session = await ai.live.connect({
+      const session = await ai.live.connect({
         model: "gemini-3.8-live",
         config: {
           responseModalities: [Modality.AUDIO],
@@ -254,31 +260,31 @@ async function startServer() {
           onmessage: (message: LiveServerMessage) => {
             const content = message.serverContent;
             if (content?.inputTranscription?.text) {
-              sendSse({
+              pushEvent({
                 type: "input_transcript",
                 text: content.inputTranscription.text,
               });
             }
             if (content?.outputTranscription?.text) {
-              sendSse({
+              pushEvent({
                 type: "output_transcript",
                 text: content.outputTranscription.text,
               });
             }
             for (const part of content?.modelTurn?.parts ?? []) {
               if (part.inlineData?.data) {
-                sendSse({ type: "audio", data: part.inlineData.data });
+                pushEvent({ type: "audio", data: part.inlineData.data });
               }
             }
             if (content?.interrupted) {
-              sendSse({ type: "interrupted" });
+              pushEvent({ type: "interrupted" });
             }
             if (content?.turnComplete) {
-              sendSse({ type: "turn_complete" });
+              pushEvent({ type: "turn_complete" });
             }
           },
           onerror: (event: unknown) => {
-            if (!setupCompleted || closedByClient) return;
+            if (!setupCompleted || entry.closed) return;
             const msg =
               event instanceof Error
                 ? event.message
@@ -288,42 +294,60 @@ async function startServer() {
                     typeof (event as { message?: unknown }).message === "string"
                   ? (event as { message: string }).message
                   : "Live API session error.";
-            sendSse({ type: "error", message: msg });
-            cleanup();
+            pushEvent({ type: "error", message: msg });
           },
           onclose: () => {
-            if (setupCompleted && !closedByClient) {
-              sendSse({ type: "closed" });
-              cleanup();
+            if (setupCompleted && !entry.closed) {
+              pushEvent({ type: "closed" });
             }
           },
         },
       });
 
       setupCompleted = true;
-
-      if (closedByClient || res.writableEnded) {
-        cleanup();
-        return;
-      }
-
-      httpLiveSessions.set(sessionId, {
-        session,
-        cleanup,
-        lastActivity: Date.now(),
-      });
-
-      sendSse({ type: "ready", sessionId, voice: voiceName });
+      entry.session = session;
+      httpLiveSessions.set(sessionId, entry);
+      return res.json({ sessionId, voice: voiceName });
     } catch (err: unknown) {
-      if (closedByClient) return;
+      entry.cleanup();
       const message =
         err instanceof Error
           ? err.message
           : "Unable to start Live API voice session.";
-      console.error("Live API SSE connection error:", message);
-      sendSse({ type: "error", message });
-      cleanup();
+      console.error("Live API HTTP start error:", message);
+      return res.status(500).json({ error: message });
     }
+  });
+
+  app.get("/api/live/poll", async (req, res) => {
+    const sessionId =
+      typeof req.query.sessionId === "string" ? req.query.sessionId : "";
+    const entry = httpLiveSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({ error: "Live session not found." });
+    }
+    entry.lastActivity = Date.now();
+
+    if (entry.events.length === 0 && !entry.closed) {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (entry.waiter === done) {
+            entry.waiter = null;
+          }
+          resolve();
+        };
+        const timer = setTimeout(done, 8000);
+        entry.waiter = done;
+        req.on("close", done);
+      });
+    }
+
+    const events = entry.events.splice(0);
+    return res.json({ events });
   });
 
   app.post("/api/live/input", (req, res) => {
@@ -332,7 +356,7 @@ async function startServer() {
       return res.status(400).json({ error: "sessionId is required." });
     }
     const entry = httpLiveSessions.get(sessionId);
-    if (!entry) {
+    if (!entry || !entry.session) {
       return res.status(404).json({ error: "Live session not found." });
     }
     entry.lastActivity = Date.now();
