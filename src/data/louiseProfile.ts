@@ -385,7 +385,7 @@ export const ENGAGEMENTS: EngagementItem[] = [
         },
       },
       {
-        period: { fr: "Déc. 2023 – Avr. 2024 · 5 mois", en: "Dec 2023 – Apr 2024 · 5 mos" },
+        period: { fr: "Déc. 2023 – Avr. 2024", en: "Dec 2023 – Apr 2024" },
         role: {
           fr: "Responsable du pôle partenariats",
           en: "Head of Partnership Department",
@@ -396,7 +396,7 @@ export const ENGAGEMENTS: EngagementItem[] = [
         },
       },
       {
-        period: { fr: "Avr. 2023 – Jan. 2024 · 10 mois", en: "Apr 2023 – Jan 2024 · 10 mos" },
+        period: { fr: "Avr. 2023 – Jan. 2024", en: "Apr 2023 – Jan 2024" },
         role: { fr: "Secrétaire", en: "Secretary" },
         description: {
           fr: "Rédaction des comptes rendus de réunions et des procès-verbaux assurant la coordination du bureau. Lien direct entre l'équipe étudiante et la direction de l'école.",
@@ -533,7 +533,7 @@ export const UI_COPY = {
     navExperience: "Expériences",
     navEducation: "Formation",
     navEngagements: "Engagements",
-    navSkills: "Outils, langues et compétences",
+    navSkills: "Outils et langues",
     navDossier: "Contact",
     navRecommendations: "Recommandations",
     navCta: "Parler en direct",
@@ -570,7 +570,7 @@ export const UI_COPY = {
     honorsHeading: "Distinctions & prix",
     engagementsSectionTitle: "Engagements et expériences extracurriculaires",
     engHeading: "Associations & leadership",
-    skillsHeading: "Outils, langues et compétences",
+    skillsHeading: "Outils et langues",
     dossierTitle: "Contact & Curriculum Vitae",
     dossierSubtitle:
       "Consultez le CV de Louise Bediou ou téléchargez le document PDF.",
@@ -589,7 +589,7 @@ export const UI_COPY = {
     navExperience: "Experience",
     navEducation: "Education",
     navEngagements: "Engagements",
-    navSkills: "Tools, Languages & Skills",
+    navSkills: "Tools & Languages",
     navDossier: "Contact",
     navRecommendations: "Recommendations",
     navCta: "Talk Live",
@@ -626,7 +626,7 @@ export const UI_COPY = {
     honorsHeading: "Honors & Awards",
     engagementsSectionTitle: "Engagements & Extracurricular Experience",
     engHeading: "Associations & Leadership",
-    skillsHeading: "Tools, Languages & Skills",
+    skillsHeading: "Tools & Languages",
     dossierTitle: "Contact & CV",
     dossierSubtitle:
       "Review Louise Bediou's resume inline or download the PDF copy.",

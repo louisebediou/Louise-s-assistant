@@ -1,6 +1,7 @@
 import express from "express";
 import http from "http";
 import path from "path";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { WebSocketServer, WebSocket } from "ws";
@@ -168,6 +169,198 @@ async function startServer() {
         message.includes("API_KEY") || message.includes("403") ? 503 : 500;
       return res.status(status).json({ error: message });
     }
+  });
+
+  type LiveSession = Awaited<ReturnType<GoogleGenAI["live"]["connect"]>>;
+  const httpLiveSessions = new Map<
+    string,
+    { session: LiveSession; cleanup: () => void; lastActivity: number }
+  >();
+
+  const staleCleanupInterval = setInterval(() => {
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    for (const [id, entry] of httpLiveSessions.entries()) {
+      if (entry.lastActivity < cutoff) {
+        httpLiveSessions.delete(id);
+        entry.cleanup();
+      }
+    }
+  }, 60 * 1000);
+  staleCleanupInterval.unref?.();
+
+  app.get("/api/live/stream", async (req, res) => {
+    const requestedVoice =
+      typeof req.query.voice === "string" ? req.query.voice : "Zephyr";
+    const voiceName = ALLOWED_VOICES.has(requestedVoice)
+      ? requestedVoice
+      : "Zephyr";
+    const lang = req.query.lang === "en" ? "en" : "fr";
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    const sessionId = crypto.randomUUID();
+    let session: LiveSession | null = null;
+    let closedByClient = false;
+    let setupCompleted = false;
+
+    const sendSse = (payload: Record<string, unknown>) => {
+      if (closedByClient || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    const keepalive = setInterval(() => {
+      if (!closedByClient && !res.writableEnded) {
+        res.write(": keepalive\n\n");
+      }
+    }, 15000);
+
+    const cleanup = () => {
+      closedByClient = true;
+      clearInterval(keepalive);
+      httpLiveSessions.delete(sessionId);
+      try {
+        session?.close();
+      } catch {
+        // Already closed
+      }
+      session = null;
+      if (!res.writableEnded) {
+        res.end();
+      }
+    };
+
+    req.on("close", cleanup);
+
+    try {
+      const ai = createAiClient("v1beta");
+      session = await ai.live.connect({
+        model: "gemini-3.8-live",
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: buildLouiseSystemInstruction(lang, "voice"),
+        },
+        callbacks: {
+          onmessage: (message: LiveServerMessage) => {
+            const content = message.serverContent;
+            if (content?.inputTranscription?.text) {
+              sendSse({
+                type: "input_transcript",
+                text: content.inputTranscription.text,
+              });
+            }
+            if (content?.outputTranscription?.text) {
+              sendSse({
+                type: "output_transcript",
+                text: content.outputTranscription.text,
+              });
+            }
+            for (const part of content?.modelTurn?.parts ?? []) {
+              if (part.inlineData?.data) {
+                sendSse({ type: "audio", data: part.inlineData.data });
+              }
+            }
+            if (content?.interrupted) {
+              sendSse({ type: "interrupted" });
+            }
+            if (content?.turnComplete) {
+              sendSse({ type: "turn_complete" });
+            }
+          },
+          onerror: (event: unknown) => {
+            if (!setupCompleted || closedByClient) return;
+            const msg =
+              event instanceof Error
+                ? event.message
+                : typeof event === "object" &&
+                    event !== null &&
+                    "message" in event &&
+                    typeof (event as { message?: unknown }).message === "string"
+                  ? (event as { message: string }).message
+                  : "Live API session error.";
+            sendSse({ type: "error", message: msg });
+            cleanup();
+          },
+          onclose: () => {
+            if (setupCompleted && !closedByClient) {
+              sendSse({ type: "closed" });
+              cleanup();
+            }
+          },
+        },
+      });
+
+      setupCompleted = true;
+
+      if (closedByClient || res.writableEnded) {
+        cleanup();
+        return;
+      }
+
+      httpLiveSessions.set(sessionId, {
+        session,
+        cleanup,
+        lastActivity: Date.now(),
+      });
+
+      sendSse({ type: "ready", sessionId, voice: voiceName });
+    } catch (err: unknown) {
+      if (closedByClient) return;
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to start Live API voice session.";
+      console.error("Live API SSE connection error:", message);
+      sendSse({ type: "error", message });
+      cleanup();
+    }
+  });
+
+  app.post("/api/live/input", (req, res) => {
+    const { sessionId, type, data, text } = req.body ?? {};
+    if (typeof sessionId !== "string") {
+      return res.status(400).json({ error: "sessionId is required." });
+    }
+    const entry = httpLiveSessions.get(sessionId);
+    if (!entry) {
+      return res.status(404).json({ error: "Live session not found." });
+    }
+    entry.lastActivity = Date.now();
+    try {
+      if (type === "audio" && typeof data === "string" && data) {
+        entry.session.sendRealtimeInput({
+          audio: { data, mimeType: "audio/pcm;rate=16000" },
+        });
+      } else if (type === "text" && typeof text === "string" && text) {
+        entry.session.sendRealtimeInput({ text });
+      }
+      return res.json({ ok: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to send live input.";
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  app.post("/api/live/close", (req, res) => {
+    const { sessionId } = req.body ?? {};
+    if (typeof sessionId === "string") {
+      const entry = httpLiveSessions.get(sessionId);
+      if (entry) {
+        entry.cleanup();
+      }
+    }
+    return res.json({ ok: true });
   });
 
   const server = http.createServer(app);
