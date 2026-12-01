@@ -134,7 +134,7 @@ export const EXPERIENCES: ExperienceItem[] = [
     highlights: {
       fr: [
         "Campagnes 360° : emailings à 150K+ destinataires, print, partenariats, pop-ins, bannières web et réseaux sociaux ; rédaction de 60+ briefs graphistes.",
-        "Marketing piloté par la donnée : ciblage prospects, abonnés et churners ; A/B tests sur offres, prix et messages ; optimisation des landing pages et paywalls.",
+        "Data-driven marketing : ciblage prospects, abonnés et churners ; A/B tests sur offres, prix et messages ; optimisation des landing pages et paywalls.",
         "E-commerce : argumentaires de vente, mise à jour des fiches produits, plannings publicitaires et liens de redirection.",
         "Animation des réunions mensuelles avec les équipes commerciales et expérience client.",
       ],
