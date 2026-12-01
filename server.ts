@@ -387,6 +387,24 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
+  app.use("/api", (_req, res) => {
+    return res.status(404).json({ error: "API route not found." });
+  });
+
+  app.use(
+    "/api",
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      const msg =
+        err instanceof Error ? err.message : "Unexpected API error.";
+      return res.status(500).json({ error: msg });
+    },
+  );
+
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 

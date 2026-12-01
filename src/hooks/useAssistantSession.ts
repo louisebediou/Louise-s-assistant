@@ -2,6 +2,45 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "../data/louiseProfile";
 
 export type VoiceConnectionState = "idle" | "connecting" | "live";
+export type AssistantErrorAction = "auth" | null;
+
+class AuthCookieError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthCookieError";
+  }
+}
+
+async function parseApiJsonResponse<T>(res: Response, lang: Lang): Promise<T> {
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  if (contentType.includes("application/json")) {
+    return (await res.json()) as T;
+  }
+
+  const bodyPreview = await res.text().catch(() => "");
+  const isAuthRedirect =
+    res.redirected ||
+    res.url.includes("__cookie_check") ||
+    res.url.includes("accounts.google") ||
+    bodyPreview.includes("__cookie_check") ||
+    bodyPreview.includes("aistudio_auth_flow") ||
+    res.status === 401 ||
+    res.status === 403;
+
+  if (isAuthRedirect) {
+    throw new AuthCookieError(
+      lang === "fr"
+        ? "Votre session a expiré ou les cookies sont bloqués dans cet aperçu. Cliquez sur « Actualiser la session » ou ouvrez la page dans un nouvel onglet."
+        : "Your preview session expired or cookies are blocked in this embedded frame. Click \"Refresh session\" or open this page in a new tab.",
+    );
+  }
+
+  throw new Error(
+    lang === "fr"
+      ? `Le service a renvoyé une réponse inattendue (HTTP ${res.status}). Veuillez réessayer.`
+      : `The service returned an unexpected response (HTTP ${res.status}). Please try again.`,
+  );
+}
 
 export interface ConversationMessage {
   id: string;
@@ -166,6 +205,7 @@ export function useAssistantSession(lang: Lang) {
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorAction, setErrorAction] = useState<AssistantErrorAction>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const sseAbortRef = useRef<AbortController | null>(null);
@@ -312,6 +352,8 @@ export function useAssistantSession(lang: Lang) {
       sseSessionIdRef.current = null;
       fetch("/api/live/close", {
         method: "POST",
+        credentials: "include",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: closingId }),
       }).catch(() => {});
@@ -417,6 +459,8 @@ export function useAssistantSession(lang: Lang) {
         const base64 = float32ToBase64Pcm16(merged);
         await fetch("/api/live/input", {
           method: "POST",
+          credentials: "include",
+          cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId, type: "audio", data: base64 }),
         });
@@ -528,25 +572,18 @@ export function useAssistantSession(lang: Lang) {
       try {
         const startRes = await fetch("/api/live/start", {
           method: "POST",
-          credentials: "same-origin",
+          credentials: "include",
+          cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ voice, lang: currentLang }),
           signal: controller.signal,
         });
 
-        const contentType = startRes.headers.get("content-type") ?? "";
-        if (!contentType.includes("application/json")) {
-          throw new Error(
-            langRef.current === "fr"
-              ? "Session expirée ou bloquée par les cookies du navigateur. Rechargez la page ou ouvrez le lien directement dans votre navigateur."
-              : "Preview session expired or blocked by browser cookies. Reload the page or open the link directly in your browser.",
-          );
-        }
-
-        const startData = (await startRes.json()) as {
+        const startData = await parseApiJsonResponse<{
           sessionId?: string;
           error?: string;
-        };
+        }>(startRes, langRef.current);
+
         if (!startRes.ok || !startData.sessionId) {
           throw new Error(
             startData.error ||
@@ -564,20 +601,24 @@ export function useAssistantSession(lang: Lang) {
             `/api/live/poll?sessionId=${encodeURIComponent(sessionId)}`,
             {
               method: "GET",
-              credentials: "same-origin",
+              credentials: "include",
+              cache: "no-store",
               signal: controller.signal,
             },
           );
+          const pollData = await parseApiJsonResponse<{
+            events?: LiveServerPayload[];
+            error?: string;
+          }>(pollRes, langRef.current);
+
           if (!pollRes.ok) {
             throw new Error(
-              langRef.current === "fr"
-                ? `La session vocale s'est interrompue (erreur ${pollRes.status}).`
-                : `Voice session disconnected (HTTP ${pollRes.status}).`,
+              pollData.error ||
+                (langRef.current === "fr"
+                  ? `La session vocale s'est interrompue (erreur ${pollRes.status}).`
+                  : `Voice session disconnected (HTTP ${pollRes.status}).`),
             );
           }
-          const pollData = (await pollRes.json()) as {
-            events?: LiveServerPayload[];
-          };
           for (const evt of pollData.events ?? []) {
             if (cancelledRef.current) break;
             handleServerPayload(evt, "http");
@@ -585,13 +626,29 @@ export function useAssistantSession(lang: Lang) {
         }
       } catch (err: unknown) {
         if (cancelledRef.current || controller.signal.aborted) return;
-        const msg =
-          err instanceof Error && err.message
-            ? err.message
-            : langRef.current === "fr"
-              ? "Impossible de joindre le service vocal en temps réel."
-              : "Unable to connect to the live voice service.";
-        setError(msg);
+        const isCorsAuthFailure =
+          err instanceof TypeError &&
+          navigator.onLine !== false &&
+          window.self !== window.top;
+        if (err instanceof AuthCookieError || isCorsAuthFailure) {
+          setErrorAction("auth");
+          setError(
+            err instanceof AuthCookieError
+              ? err.message
+              : langRef.current === "fr"
+                ? "Votre session a expiré ou les cookies sont bloqués dans cet aperçu. Cliquez sur « Actualiser la session » ou ouvrez la page dans un nouvel onglet."
+                : "Your preview session expired or cookies are blocked in this embedded frame. Click \"Refresh session\" or open this page in a new tab.",
+          );
+        } else {
+          setErrorAction(null);
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : langRef.current === "fr"
+                ? "Impossible de joindre le service vocal en temps réel."
+                : "Unable to connect to the live voice service.";
+          setError(msg);
+        }
         cleanupAudioAndSocket();
       }
     },
@@ -602,6 +659,7 @@ export function useAssistantSession(lang: Lang) {
     if (voiceStateRef.current !== "idle") return;
     cancelledRef.current = false;
     setError(null);
+    setErrorAction(null);
     setVoiceState("connecting");
 
     try {
@@ -748,11 +806,28 @@ export function useAssistantSession(lang: Lang) {
     setIsMuted((prev) => !prev);
   }, []);
 
+  const clearError = useCallback(() => {
+    setError(null);
+    setErrorAction(null);
+  }, []);
+
+  const recoverAuthSession = useCallback(async () => {
+    if (typeof document !== "undefined" && typeof document.requestStorageAccess === "function") {
+      try {
+        await document.requestStorageAccess();
+      } catch {
+        // Ignore if denied or not required; reload still triggers cookie check flow
+      }
+    }
+    window.location.reload();
+  }, []);
+
   const sendMessage = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
       if (!text) return;
       setError(null);
+      setErrorAction(null);
 
       // If a live voice session is active (WS or SSE), inject text directly into the Live session
       if (
@@ -788,6 +863,8 @@ export function useAssistantSession(lang: Lang) {
         currentAssistantTurnIdRef.current = null;
         await fetch("/api/live/input", {
           method: "POST",
+          credentials: "include",
+          cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             sessionId: sseSessionIdRef.current,
@@ -816,6 +893,8 @@ export function useAssistantSession(lang: Lang) {
       try {
         const res = await fetch("/api/chat", {
           method: "POST",
+          credentials: "include",
+          cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             lang: langRef.current,
@@ -826,7 +905,11 @@ export function useAssistantSession(lang: Lang) {
           }),
         });
 
-        const data = (await res.json()) as { reply?: string; error?: string };
+        const data = await parseApiJsonResponse<{
+          reply?: string;
+          error?: string;
+        }>(res, langRef.current);
+
         if (!res.ok) {
           throw new Error(
             data.error ||
@@ -847,13 +930,19 @@ export function useAssistantSession(lang: Lang) {
           },
         ]);
       } catch (err: unknown) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : langRef.current === "fr"
-              ? "Erreur réseau."
-              : "Network error.";
-        setError(msg);
+        if (err instanceof AuthCookieError) {
+          setErrorAction("auth");
+          setError(err.message);
+        } else {
+          setErrorAction(null);
+          const msg =
+            err instanceof Error
+              ? err.message
+              : langRef.current === "fr"
+                ? "Erreur réseau."
+                : "Network error.";
+          setError(msg);
+        }
       } finally {
         setIsTyping(false);
       }
@@ -869,6 +958,9 @@ export function useAssistantSession(lang: Lang) {
     messages,
     isTyping,
     error,
+    errorAction,
+    clearError,
+    recoverAuthSession,
     setError,
     inputLevelRef,
     outputLevelRef,

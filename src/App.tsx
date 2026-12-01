@@ -87,7 +87,9 @@ export default function App() {
     messages,
     isTyping,
     error,
-    setError,
+    errorAction,
+    clearError,
+    recoverAuthSession,
     inputLevelRef,
     outputLevelRef,
     startVoiceCall,
@@ -330,7 +332,9 @@ export default function App() {
                 messages={messages}
                 isTyping={isTyping}
                 error={error}
-                onDismissError={() => setError(null)}
+                errorAction={errorAction}
+                onRecoverSession={recoverAuthSession}
+                onDismissError={clearError}
                 inputLevelRef={inputLevelRef}
                 outputLevelRef={outputLevelRef}
                 onStartVoice={startVoiceCall}
